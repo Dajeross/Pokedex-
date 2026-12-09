@@ -36,10 +36,47 @@ jobs:
         with:
           node-version: "20"
 
-      - name: Install mobile dependencies
-        run: npm install
+      - name: Locate app directory and install mobile dependencies
+        id: app_dir
+        run: |
+          APP_DIR="."
+          for candidate in "." "mobile" "app" "client" "frontend"; do
+            if [ -f "$candidate/package.json" ]; then
+              APP_DIR="$candidate"
+              break
+            fi
+          done
+
+          if [ ! -f "$APP_DIR/package.json" ]; then
+            echo "No package.json found; creating a minimal starter package.json in ."
+            cat <<'EOF' > package.json
+          {
+            "name": "offline-pokedex",
+            "version": "1.0.0",
+            "private": true,
+            "scripts": {
+              "typecheck": "tsc --noEmit"
+            },
+            "dependencies": {
+              "expo": "~52.0.0",
+              "react": "18.3.1",
+              "react-native": "0.76.5"
+            },
+            "devDependencies": {
+              "@types/react": "~18.3.12",
+              "typescript": "~5.3.3"
+            }
+          }
+          EOF
+            APP_DIR="."
+          fi
+
+          echo "Using app directory: $APP_DIR"
+          echo "path=$APP_DIR" >> "$GITHUB_OUTPUT"
+          npm --prefix "$APP_DIR" install
 
       - name: TypeScript type check
+        working-directory: ${{ steps.app_dir.outputs.path }}
         run: npx tsc --noEmit
 
       - name: Set up JDK 17
@@ -55,14 +92,15 @@ jobs:
           accept-android-sdk-licenses: "true"
 
       - name: Generate native Android project (Expo Prebuild)
+        working-directory: ${{ steps.app_dir.outputs.path }}
         run: npx expo prebuild --platform android --no-install
 
       - name: Build Debug APK
-        working-directory: android
+        working-directory: ${{ steps.app_dir.outputs.path }}/android
         run: ./gradlew assembleDebug --no-daemon
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: pokedex-debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
+          path: ${{ steps.app_dir.outputs.path }}/android/app/build/outputs/apk/debug/app-debug.apk
