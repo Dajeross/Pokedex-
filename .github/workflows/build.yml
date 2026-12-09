@@ -166,42 +166,28 @@ jobs:
           fi
 
           python3 - <<'PY'
-          import re
           from pathlib import Path
 
           build_gradle = Path("app/build.gradle")
           if build_gradle.exists():
               text = build_gradle.read_text(encoding="utf-8")
-              helper = """
-          def safeProjectFile(rawPath, Closure fallbackProvider) {
-              def candidate = (rawPath == null) ? "" : rawPath.toString().trim()
-              if (!candidate) {
-                  def fb = fallbackProvider.call()
-                  candidate = (fb == null) ? rootDir.parentFile.absolutePath : fb.toString().trim()
-                  if (!candidate) {
-                      candidate = rootDir.parentFile.absolutePath
-                  }
+              guard = """
+          def origScriptFile = this.&file
+          def safeFile = { Object pathArg ->
+              def raw = (pathArg == null) ? "" : pathArg.toString().trim()
+              if (!raw) {
+                  return origScriptFile.call(rootDir.parentFile.absolutePath)
               }
-              return file(candidate)
+              return origScriptFile.call(pathArg)
           }
+          this.metaClass.file = safeFile
+          project.metaClass.file = safeFile
           """
-              if "def safeProjectFile(" not in text:
-                  text = helper + "\n" + text
-
-              replacements = [
-                  (r"\broot\s*=\s*(?:project\.)?file\(([^)]+)\)", r"root = safeProjectFile(\1) { rootDir.parentFile.absolutePath }"),
-                  (r"\breactNativeDir\s*=\s*(?:project\.)?file\(([^)]+)\)", r"reactNativeDir = safeProjectFile(\1) { new File(rootDir.parentFile, 'node_modules/react-native').absolutePath }"),
-                  (r"\bcodegenDir\s*=\s*(?:project\.)?file\(([^)]+)\)", r"codegenDir = safeProjectFile(\1) { new File(rootDir.parentFile, 'node_modules/react-native-codegen').absolutePath }"),
-                  (r"\bcliFile\s*=\s*(?:project\.)?file\(([^)]+)\)", r"cliFile = safeProjectFile(\1) { new File(['node', '--print', \"require.resolve('react-native/cli')\"].execute(null, rootDir).text.trim()).absolutePath }"),
-              ]
-              for pattern, repl in replacements:
-                  text = re.sub(pattern, repl, text)
-
-              build_gradle.write_text(text, encoding="utf-8")
+              if "def origScriptFile = this.&file" not in text:
+                  text = guard + "\n" + text
+                  build_gradle.write_text(text, encoding="utf-8")
           PY
 
-          echo "=== app/build.gradle lines 1-35 ==="
-          nl -ba app/build.gradle | sed -n '1,35p'
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
           GRADLE_EXIT=${PIPESTATUS[0]}
           if [ "$GRADLE_EXIT" -ne 0 ]; then
