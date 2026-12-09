@@ -1,0 +1,23 @@
+{
+  "expo": {
+    "name": "Offline Pokédex Gen 1–9",
+    "slug": "offline-pokedex-gen1-9",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "plugins": [
+      [
+        "react-native-vision-camera",
+        {
+          "cameraPermissionText": "Allow Offline Pokédex to access your camera to identify Pokémon from Generations 1–9."
+        }
+      ],
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow Offline Pokédex to access your gallery to identify Pokémon from existing photos."
+        }
+      ]
+    ],
+    "assetBundlePatterns": ["**/*"]
+  }
+}
