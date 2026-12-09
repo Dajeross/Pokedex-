@@ -77,7 +77,27 @@ jobs:
 
       - name: TypeScript type check
         working-directory: ${{ steps.app_dir.outputs.path }}
-        run: npx tsc --noEmit
+        run: |
+          if [ ! -f "tsconfig.json" ]; then
+            cat <<'EOF' > tsconfig.json
+          {
+            "compilerOptions": {
+              "target": "ES2020",
+              "module": "ESNext",
+              "moduleResolution": "bundler",
+              "jsx": "react-native",
+              "strict": true,
+              "noEmit": true,
+              "skipLibCheck": true,
+              "resolveJsonModule": true,
+              "esModuleInterop": true,
+              "allowSyntheticDefaultImports": true
+            },
+            "include": ["src/**/*", "App.*", "index.*"]
+          }
+          EOF
+          fi
+          npx tsc --noEmit
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
