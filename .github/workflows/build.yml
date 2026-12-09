@@ -164,10 +164,38 @@ jobs:
           if [ -f "gradle.properties" ]; then
             sed -i -E '/^[[:space:]]*[A-Za-z0-9_.-]+[[:space:]]*=[[:space:]]*$/d' gradle.properties
           fi
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          build_gradle = Path("app/build.gradle")
+          if build_gradle.exists():
+              text = build_gradle.read_text(encoding="utf-8")
+              helper = """
+          def safeProjectFile(rawPath, fallbackPath) {
+              def candidate = (rawPath == null) ? "" : rawPath.toString().trim()
+              if (!candidate) {
+                  candidate = fallbackPath
+              }
+              return file(candidate)
+          }
+          """
+              if "def safeProjectFile(" not in text:
+                  text = helper + "\n" + text
+
+              for prop, fallback in [
+                  ("root", "rootDir.parentFile.absolutePath"),
+                  ("reactNativeDir", "new File(rootDir.parentFile, 'node_modules/react-native').absolutePath"),
+                  ("codegenDir", "new File(rootDir.parentFile, 'node_modules/react-native-codegen').absolutePath"),
+                  ("cliFile", "new File(['node', '--print', \"require.resolve('react-native/cli')\"].execute(null, rootDir).text.trim()).absolutePath"),
+              ]:
+                  text = text.replace(f"{prop} = file(", f"{prop} = safeProjectFile(")
+
+              build_gradle.write_text(text, encoding="utf-8")
+          PY
+
           echo "=== app/build.gradle lines 1-35 ==="
           nl -ba app/build.gradle | sed -n '1,35p'
-          echo "=== gradle.properties ==="
-          cat gradle.properties 2>/dev/null || true
           ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
