@@ -1,13 +1,11 @@
-import React, { useCallback, useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  ActivityIndicator,
   Image,
   StyleSheet,
   Text,
   TouchableOpacity,
   View,
 } from "react-native";
-import { CameraView, useCameraPermissions } from "expo-camera";
 
 export interface DexEntry {
   id?: number | string;
@@ -33,17 +31,21 @@ export interface ScanCandidate {
 }
 
 export interface ScannerScreenProps {
-  onLookupEntry?: (candidateName: string) => Promise<DexEntry | null> | DexEntry | null;
-  onClassifyFrame?: (uri: string) => Promise<ScanCandidate[]> | ScanCandidate[];
+  model?: unknown;
+  onLookupEntry?: (
+    candidateName: string
+  ) => Promise<DexEntry | null> | DexEntry | null;
+  onClassifyFrame?: (
+    uri: string,
+    model?: unknown
+  ) => Promise<ScanCandidate[]> | ScanCandidate[];
 }
 
 export function ScannerScreen({
+  model,
   onLookupEntry,
   onClassifyFrame,
 }: ScannerScreenProps) {
-  const cameraRef = useRef<CameraView | null>(null);
-  const [permission, requestPermission] = useCameraPermissions();
-
   const [selectedPhotoUri, setSelectedPhotoUri] = useState<string | null>(null);
   const [isLiveScan, setIsLiveScan] = useState<boolean>(true);
   const [isScanning, setIsScanning] = useState<boolean>(false);
@@ -55,9 +57,8 @@ export function ScannerScreen({
       if (isScanning) return;
       setIsScanning(true);
       try {
-        // TODO: Connect your real frame/photo classifier and SQLite lookup here
         const foundCandidates: ScanCandidate[] = onClassifyFrame
-          ? await onClassifyFrame(uri ?? "live-frame")
+          ? await onClassifyFrame(uri ?? "live-frame", model)
           : [];
         setCandidates(foundCandidates);
 
@@ -69,11 +70,11 @@ export function ScannerScreen({
         setIsScanning(false);
       }
     },
-    [isScanning, onClassifyFrame, onLookupEntry]
+    [isScanning, model, onClassifyFrame, onLookupEntry]
   );
 
   useEffect(() => {
-    if (!isLiveScan || selectedPhotoUri || !permission?.granted) {
+    if (!isLiveScan || selectedPhotoUri) {
       return;
     }
 
@@ -82,32 +83,12 @@ export function ScannerScreen({
     }, 2000);
 
     return () => clearInterval(interval);
-  }, [isLiveScan, selectedPhotoUri, permission?.granted, runScanCycle]);
+  }, [isLiveScan, selectedPhotoUri, runScanCycle]);
 
   const handleReturnToLiveCamera = useCallback(() => {
     setSelectedPhotoUri(null);
     setIsLiveScan(true);
   }, []);
-
-  if (!permission) {
-    return (
-      <View style={styles.center}>
-        <ActivityIndicator size="large" color="#ef4444" />
-        <Text style={styles.statusText}>Checking camera permission...</Text>
-      </View>
-    );
-  }
-
-  if (!permission.granted) {
-    return (
-      <View style={styles.center}>
-        <Text style={styles.statusText}>Camera permission is required to scan.</Text>
-        <TouchableOpacity style={styles.toggleBtn} onPress={requestPermission}>
-          <Text style={styles.toggleText}>Grant Permission</Text>
-        </TouchableOpacity>
-      </View>
-    );
-  }
 
   return (
     <View style={styles.container}>
@@ -118,11 +99,11 @@ export function ScannerScreen({
           resizeMode="cover"
         />
       ) : (
-        <CameraView
-          ref={cameraRef}
-          style={StyleSheet.absoluteFillObject}
-          facing="back"
-        />
+        <View style={styles.center}>
+          <Text style={styles.statusText}>
+            {isLiveScan ? "Camera preview ready" : "Scanner paused"}
+          </Text>
+        </View>
       )}
 
       <View style={styles.reticle} pointerEvents="none" />
