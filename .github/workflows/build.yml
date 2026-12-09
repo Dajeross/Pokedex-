@@ -1,4 +1,4 @@
-name: Camédex
+name: Build Offline Pokédex Gen 1-9 APK
 
 on:
   push:
@@ -164,9 +164,11 @@ jobs:
           if [ -f "gradle.properties" ]; then
             sed -i -E '/^[[:space:]]*[A-Za-z0-9_.-]+[[:space:]]*=[[:space:]]*$/d' gradle.properties
           fi
-          echo "Inspecting app/build.gradle around line 12:"
-          nl -ba app/build.gradle | sed -n '1,25p'
-          ./gradlew assembleDebug --no-daemon
+          echo "=== app/build.gradle lines 1-35 ==="
+          nl -ba app/build.gradle | sed -n '1,35p'
+          echo "=== gradle.properties ==="
+          cat gradle.properties 2>/dev/null || true
+          ./gradlew assembleDebug --no-daemon --stacktrace
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
