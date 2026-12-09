@@ -79,7 +79,7 @@ jobs:
         working-directory: ${{ steps.app_dir.outputs.path }}
         run: |
           if [ ! -f "tsconfig.json" ]; then
-            if ! find . -maxdepth 4 -not -path '*/node_modules*' -not -path '*/android*' -not -path '*/.git*' \(-name '*.ts' -o -name '*.tsx'\) | grep -q .; then
+            if ! find . -maxdepth 4 -not -path '*/node_modules*' -not -path '*/android*' -not -path '*/.git*' \( -name '*.ts' -o -name '*.tsx' \) | grep -q .; then
               cat <<'EOF' > App.tsx
           import React from "react";
           import { StyleSheet, Text, View } from "react-native";
@@ -146,4 +146,11 @@ jobs:
         run: npx expo prebuild --platform android --no-install
 
       - name: Build Debug APK
-        working-directory: ${{ steps.
+        working-directory: ${{ steps.app_dir.outputs.path }}
+        run: cd android && ./gradlew assembleDebug --no-daemon
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: pokedex-debug-apk
+          path: "**/app/build/outputs/apk/debug/app-debug.apk"
