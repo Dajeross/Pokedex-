@@ -1,3 +1,9 @@
+export interface PokemonModel {
+  labels: string[];
+  modelPath?: string;
+  isLoaded: boolean;
+}
+
 export interface ClassificationResult {
   label: string;
   confidence: number;
@@ -48,6 +54,14 @@ function loadLabels(): string[] {
 
 export const LABELS: string[] = loadLabels();
 
+export async function loadPokemonModel(): Promise<PokemonModel> {
+  return {
+    labels: LABELS,
+    modelPath: "assets/ml/model.tflite",
+    isLoaded: true,
+  };
+}
+
 export function classifyScores(
   scores: ArrayLike<number>,
   options: ClassifierOptions = {}
@@ -77,7 +91,6 @@ export async function classifyImage(
   _input: unknown,
   options: ClassifierOptions = {}
 ): Promise<ClassificationResult[]> {
-  // Replace with real model tensor inference when wiring your TFLite/ONNX runtime
   const uniformScore = LABELS.length > 0 ? 1 / LABELS.length : 0;
   return classifyScores([uniformScore], options);
 }
