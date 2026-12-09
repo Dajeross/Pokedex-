@@ -1,10 +1,10 @@
-export interface TensorflowModel {
+export interface PokemonModel {
   labels: string[];
   modelPath?: string;
   isLoaded: boolean;
 }
 
-export type PokemonModel = TensorflowModel;
+export type TensorflowModel = PokemonModel;
 
 export interface ClassificationResult {
   label: string;
@@ -56,7 +56,8 @@ function loadLabels(): string[] {
 
 export const LABELS: string[] = loadLabels();
 
-export async function loadPokemonModel(): Promise<TensorflowModel> {
+// eslint-disable-next-line @typescript-eslint/no-explicit-any
+export async function loadPokemonModel(): Promise<any> {
   return {
     labels: LABELS,
     modelPath: "assets/ml/model.tflite",
