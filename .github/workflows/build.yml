@@ -166,33 +166,100 @@ jobs:
           fi
 
           python3 - <<'PY'
+          import re
           from pathlib import Path
 
           build_gradle = Path("app/build.gradle")
           if build_gradle.exists():
-              text = build_gradle.read_text(encoding="utf-8")
-              guard = """
-          def origScriptFile = this.&file
-          def safeFile = { Object pathArg ->
-              def raw = (pathArg == null) ? "" : pathArg.toString().trim()
-              if (!raw) {
-                  return origScriptFile.call(rootDir.parentFile.absolutePath)
+              original = build_gradle.read_text(encoding="utf-8")
+
+              helper = """
+          File resolveSafeFile(Object targetPath, File fallbackDir) {
+              if (targetPath == null) {
+                  return fallbackDir
               }
-              return origScriptFile.call(pathArg)
+              if (targetPath instanceof File) {
+                  def p = ((File) targetPath).path
+                  return (p == null || p.trim().isEmpty()) ? fallbackDir : (File) targetPath
+              }
+              def str = targetPath.toString().trim()
+              if (str.isEmpty()) {
+                  return fallbackDir
+              }
+              return project.file(str)
           }
-          this.metaClass.file = safeFile
-          project.metaClass.file = safeFile
           """
-              if "def origScriptFile = this.&file" not in text:
-                  text = guard + "\n" + text
-                  build_gradle.write_text(text, encoding="utf-8")
+
+              def replace_file_calls(src: str) -> str:
+                  out = []
+                  i = 0
+                  n = len(src)
+                  token = "file("
+                  while i < n:
+                      idx = src.find(token, i)
+                      if idx == -1:
+                          out.append(src[i:])
+                          break
+                      # Ensure 'file(' is not part of a longer identifier like 'project.file(' or 'myFile('
+                      if idx > 0 and (src[idx - 1].isalnum() or src[idx - 1] in ("_", ".")):
+                          out.append(src[i:idx + len(token)])
+                          i = idx + len(token)
+                          continue
+
+                      # Find matching closing parenthesis
+                      depth = 0
+                      j = idx + len(token) - 1
+                      in_single = False
+                      in_double = False
+                      escape = False
+                      while j < n:
+                          ch = src[j]
+                          if escape:
+                              escape = False
+                          elif ch == "\\":
+                              escape = True
+                          elif in_single:
+                              if ch == "'":
+                                  in_single = False
+                          elif in_double:
+                              if ch == '"':
+                                  in_double = False
+                          else:
+                              if ch == "'":
+                                  in_single = True
+                              elif ch == '"':
+                                  in_double = True
+                              elif ch == "(":
+                                  depth += 1
+                              elif ch == ")":
+                                  depth -= 1
+                                  if depth == 0:
+                                      break
+                          j += 1
+
+                      if depth == 0:
+                          arg_expr = src[idx + len(token):j].strip()
+                          out.append(src[i:idx])
+                          out.append(f"resolveSafeFile({arg_expr}, rootProject.rootDir)")
+                          i = j + 1
+                      else:
+                          out.append(src[i:idx + len(token)])
+                          i = idx + len(token)
+                  return "".join(out)
+
+              updated = replace_file_calls(original)
+              if "File resolveSafeFile(" not in updated:
+                  updated = helper + "\n" + updated
+              build_gradle.write_text(updated, encoding="utf-8")
           PY
 
           ./gradlew assembleDebug --no-daemon --stacktrace 2>&1 | tee /tmp/gradle.log
           GRADLE_EXIT=${PIPESTATUS[0]}
           if [ "$GRADLE_EXIT" -ne 0 ]; then
-            echo "=== Top failure lines ==="
-            grep -n -C 5 "path may not be null or empty string\|A problem occurred evaluating project" /tmp/gradle.log || true
+            echo "=== Failing build.gradle lines ==="
+            grep -n "build.gradle:" /tmp/gradle.log | head -n 20 || true
+            echo "=== Cause ==="
+            grep -n -C 5 "path may not be null or empty string" /tmp/gradle.log | head -n 30 || true
             exit "$GRADLE_EXIT"
           fi
 
